@@ -184,30 +184,30 @@ jobs:
 
 
           def last_checked():
-              """Commit, od którego szukać nowych plików: sprzed pushu albo z poprzedniego udanego uruchomienia."""
-              if EVENT == "push":
-                  event_path = os.environ.get("GITHUB_EVENT_PATH")
-                  if not event_path:
-                      return None
-                  with open(event_path, encoding="utf-8") as handle:
-                      before = json.load(handle).get("before", "")
-                  return before if before.strip("0") else None  # same zera: gałąź dopiero powstała
-              if not (REPO and TOKEN):
+              """Commit, od którego szukać nowych plików: ten, który sprawdziło poprzednie udane uruchomienie.
+              Anulowane (kolejka) i nieudane uruchomienia niczego więc nie gubią. Bez takiego: commit sprzed pushu."""
+              if REPO and TOKEN:
+                  runs = api("GET", f"actions/workflows/{WORKFLOW}/runs?branch={BRANCH}&status=success&per_page=1")
+                  if runs.get("workflow_runs"):
+                      return runs["workflow_runs"][0]["head_sha"]
+              event_path = os.environ.get("GITHUB_EVENT_PATH")
+              if EVENT != "push" or not event_path:
                   return None
-              runs = api("GET", f"actions/workflows/{WORKFLOW}/runs?branch={BRANCH}&status=success&per_page=1")
-              return runs["workflow_runs"][0]["head_sha"] if runs.get("workflow_runs") else None
+              with open(event_path, encoding="utf-8") as handle:
+                  before = json.load(handle).get("before", "")
+              return before if before.strip("0") else None  # same zera: gałąź dopiero powstała
 
 
-          def problem_with(path):
+          def problem_with(path, sha):
               """Czemu nowy plik w skins/ nie wygląda na dodany przez program; None, gdy wygląda."""
               if not VALID.fullmatch(path):
                   return "nazwa, jakiej program nie nadaje"
-              size = int(git("cat-file", "-s", f"HEAD:{path}"))
+              size = int(git("cat-file", "-s", sha))
               if size > MAX_BYTES:
                   return f"za duży plik: {size} B"
               if not path.endswith(".png"):
                   return None
-              head = git("cat-file", "blob", f"HEAD:{path}")[:24]
+              head = git("cat-file", "blob", sha)[:24]
               if not head.startswith(b"\x89PNG\r\n\x1a\n") or head[12:16] != b"IHDR":
                   return "to nie jest PNG"
               width, height = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
@@ -217,31 +217,38 @@ jobs:
 
 
           def check_changes():
-              """Ostrzega o plikach, których nie dodał program, i o zmianach poza skins/ od ostatniej kontroli."""
+              """Ostrzega o plikach, których nie dodał program, i o zmianach poza skins/ od ostatniej kontroli.
+              Czyta każdy commit po kolei, więc widzi też plik, który ktoś dodał i zaraz usunął."""
               before = last_checked()
               if not before:
                   return
-              diff = subprocess.run(["git", "diff", "--no-renames", "--name-status", "-z", before, "HEAD"],
-                                    capture_output=True)
-              if diff.returncode != 0:
+              log = subprocess.run(["git", "log", "--no-renames", "--raw", "--no-abbrev", "-z", "--format=",
+                                    f"{before}..HEAD"], capture_output=True)
+              if log.returncode != 0:
                   return
-              fields = iter(filter(None, diff.stdout.split(b"\0")))
-              strange, outside = [], []
-              for status in map(text, fields):
-                  path = text(next(fields))
+              strange, outside = {}, {}
+              tokens = iter(log.stdout.split(b"\0"))
+              for token in tokens:
+                  meta = token.strip()
+                  if not meta.startswith(b":"):
+                      continue
+                  path = text(next(tokens))
+                  fields = text(meta).split()
+                  sha, status = fields[3], fields[4][:1]
                   if path.startswith("skins/"):
-                      problem = problem_with(path) if status == "A" else None  # zmiany cofa restore()
+                      problem = problem_with(path, sha) if status == "A" else None  # zmiany cofa restore()
                       if problem:
-                          strange.append(f"- `{path}`: {problem}")
+                          strange.setdefault(path, problem)
                   elif not path.startswith(".github/workflows/"):
-                      outside.append(f"- `{path}`: {CHANGES.get(status[:1], status)}")
+                      outside.setdefault(path, CHANGES.get(status, status))  # najnowsza zmiana
               if strange:
                   report("⚠️ Nietypowe pliki w skins/",
                          "Te pliki nie wyglądają na dodane przez program. Zostają (zasada tylko dodawania):\n\n"
-                         + "\n".join(strange))
+                         + "\n".join(f"- `{path}`: {problem}" for path, problem in sorted(strange.items())))
               if outside:
                   report("⚠️ Zmiany poza skins/",
-                         "Program nie zmienia plików poza skins/, a te się zmieniły:\n\n" + "\n".join(outside)
+                         "Program nie zmienia plików poza skins/, a te się zmieniły:\n\n"
+                         + "\n".join(f"- `{path}`: {change}" for path, change in sorted(outside.items()))
                          + "\n\nJeśli to Ty (np. tools/setup_skins_repo.py), zamknij to zgłoszenie. Jeśli nie: "
                          "sprawdź, kto ma klucze, i w razie potrzeby je unieważnij.")
 
