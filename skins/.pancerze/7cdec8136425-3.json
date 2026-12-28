@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "name": "Modrit",
+  "labels": [
+    "standardowa ciężka zbroja"
+  ],
+  "author": "mikoslaf",
+  "created_at": "2026-12-28T20:42:12Z",
+  "slots": {
+    "head2": {
+      "item": "armet",
+      "quality": "standardowa"
+    },
+    "head1": {
+      "item": "czepiec-pikowany",
+      "quality": "standardowa"
+    },
+    "torso3": {
+      "item": "kirys",
+      "quality": "standardowa"
+    },
+    "torso2": {
+      "item": "kolcza-tunika",
+      "quality": "standardowa"
+    },
+    "torso1": {
+      "item": "przeszywana-tunika",
+      "quality": "standardowa"
+    },
+    "right-arm2": {
+      "item": "nareczaki",
+      "quality": "standardowa"
+    },
+    "left-arm2": {
+      "item": "nareczaki",
+      "quality": "standardowa"
+    },
+    "right-hand": {
+      "item": "rekawice-pancerne",
+      "quality": "standardowa"
+    },
+    "left-hand": {
+      "item": "rekawice-pancerne",
+      "quality": "standardowa"
+    },
+    "right-leg3": {
+      "item": "bigwanty",
+      "quality": "standardowa"
+    },
+    "left-leg3": {
+      "item": "bigwanty",
+      "quality": "standardowa"
+    },
+    "right-foot": {
+      "item": "trzewiki-pancerne",
+      "quality": "standardowa"
+    },
+    "left-foot": {
+      "item": "trzewiki-pancerne",
+      "quality": "standardowa"
+    }
+  }
+}
